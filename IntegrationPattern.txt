@@ -1,0 +1,47 @@
+Integration Pattern for NotificationService
+============================================
+
+If we need a NotificationService that sends an email whenever the OnTaskCompleted event
+is triggered in the Task Service, the best approach is asynchronous integration using
+a message broker such as RabbitMQ.
+
+Why asynchronous over synchronous (HTTP/REST)?
+----------------------------------------------
+
+In a synchronous approach the Task Service would call the NotificationService directly
+via HTTP. This means the CompleteTask operation would have to wait for the email to be
+sent before returning a response to the client. If the NotificationService is slow or
+temporarily unavailable, the whole request fails or hangs. This creates tight coupling
+between the two services and hurts reliability.
+
+With an asynchronous pattern the Task Service publishes a "TaskCompleted" message
+(event) to a RabbitMQ exchange right after the event fires. The NotificationService
+subscribes to a queue bound to that exchange and processes messages independently.
+This gives us several advantages:
+
+1. Loose coupling: the Task Service does not need to know anything about the
+   NotificationService. It simply publishes an event. Any number of consumers
+   can subscribe later (logging, analytics, etc.) without changing the publisher.
+
+2. Reliability: if the NotificationService goes down temporarily, messages stay
+   in the queue and get processed once it comes back. No emails are lost.
+
+3. Performance: the CompleteTask endpoint returns immediately after publishing
+   the message. The user does not wait for email delivery.
+
+4. Scalability: we can run multiple instances of the NotificationService to
+   handle high volumes of events.
+
+Technology choice: RabbitMQ
+---------------------------
+
+RabbitMQ is a mature, widely adopted message broker that supports durable queues,
+acknowledgements, and retry policies out of the box. For .NET there is a well-maintained
+client library (RabbitMQ.Client NuGet package). In a containerised setup RabbitMQ
+can be added as another service in docker-compose alongside the Task Service.
+
+An alternative would be Apache Kafka, but for simple event-driven notifications
+RabbitMQ is lighter and easier to set up.
+
+Summary: asynchronous integration via RabbitMQ is the preferred pattern because it
+decouples services, improves fault tolerance, and keeps the API responsive.
